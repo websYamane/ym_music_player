@@ -1,21 +1,261 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ja">
 <head>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>Document</title>
-	<script src="player.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YM Music Player – YouTube と MP3 のリンクを、そのままプレイヤーに</title>
+<meta name="description" content="Load one script and the YouTube and MP3 links on your page become a playlist in a small fixed music player. No libraries, no setup.">
+<meta property="og:title" content="YM Music Player">
+<meta property="og:description" content="Load one script and the YouTube and MP3 links on your page become a playlist.">
+<link rel="icon" href="../favicon.ico">
+<script src="player.js"></script>
+<style>
+:root {
+	--bg: #0c0b0a;
+	--panel: #171513;
+	--line: #2b2723;
+	--text: #ece8e4;
+	--muted: #9b938b;
+	--accent: #ff9f43;
+	--accent-dim: #8a5524;
+	--mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+/* the player itself, in this page's colors. player.js adds its own :root rule when it
+   starts, after this stylesheet, so html:root is used to win on specificity. */
+html:root {
+	--yplayer-color-surface: rgba(30, 27, 24, .92);
+	--yplayer-color-text: #ece8e4;
+	--yplayer-color-link: #9b938b;
+	--yplayer-color-player-bg: #000;
+	--yplayer-color-error: #ff6b6b;
+	--yplayer-color-control-bg: rgba(255, 255, 255, .08);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+	margin: 0; background: var(--bg); color: var(--text);
+	font: 16px/1.7 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+a { color: var(--accent); }
+.wrap { max-width: 880px; margin: 0 auto; padding: 0 16px 120px; }
+
+/* language: only the active one shows */
+html[data-lang="en"] [lang="ja"], html[data-lang="ja"] [lang="en"] { display: none !important; }
+
+header.top { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; }
+.home { font: 13px var(--mono); color: var(--muted); text-decoration: none; }
+.home:hover { color: var(--text); }
+.langs button {
+	background: none; border: 1px solid var(--line); color: var(--muted);
+	font: 13px var(--mono); padding: 4px 10px; cursor: pointer;
+}
+.langs button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-dim); }
+
+.hero { padding: 28px 0 44px; }
+h1 { font: 700 40px/1.1 var(--mono); margin: 0; letter-spacing: -0.02em; }
+.tagline { font-size: 20px; margin: 18px 0 8px; }
+.lead { color: var(--muted); margin: 0; max-width: 640px; }
+
+section { padding: 40px 0; border-top: 1px solid var(--line); }
+h2 { font: 600 14px var(--mono); text-transform: uppercase; letter-spacing: .12em; color: var(--accent); margin: 0 0 20px; }
+h3 { font: 600 15px var(--mono); margin: 24px 0 8px; }
+p { margin: 0 0 12px; }
+.muted { color: var(--muted); }
+code { font: 14px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+pre {
+	margin: 0 0 16px; padding: 14px 16px; overflow-x: auto;
+	background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+	font: 13.5px/1.6 var(--mono); color: #d9d2ca; tab-size: 2;
+}
+pre code { background: none; border: 0; padding: 0; font: inherit; }
+
+/* demo playlist: ordinary links, picked up by player.js */
+.tracks { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.tracks li {
+	display: flex; align-items: center; gap: 14px;
+	background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+}
+.tracks .type {
+	flex: none; font: 600 11px var(--mono); letter-spacing: .08em; color: var(--accent);
+	border: 1px solid var(--accent-dim); border-radius: 4px; padding: 2px 6px;
+}
+.tracks a { font-weight: 600; text-decoration: none; color: var(--text); }
+.tracks a:hover { color: var(--accent); }
+.tracks .desc { color: var(--muted); font-size: 14px; margin-left: auto; text-align: right; }
+@media (max-width: 520px) { .tracks li { flex-wrap: wrap; } .tracks .desc { margin-left: 0; text-align: left; width: 100%; } }
+
+.features { display: grid; gap: 12px; grid-template-columns: 1fr; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 640px) { .features { grid-template-columns: 1fr 1fr; } }
+.features li { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; color: var(--muted); font-size: 15px; }
+.features b { color: var(--text); display: block; font-size: 16px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 15px; margin-bottom: 16px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 12px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+td code { white-space: nowrap; }
+
+footer { padding: 32px 0 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+</style>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-WZM4BZ3T"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
 </head>
 <body>
-	<a href="./1009629.mp3">sample</a><br>
+<div class="wrap">
 
-	<a href="https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F" data-title="NO1">https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F</a><br>
-	<a href="https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F">https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F</a><br>
-	<a href="https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F">https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F</a><br>
-	<a href="https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F">https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F</a><br>
-	<a href="https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F">https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F</a><br>
-	<a href="https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F">https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F</a><br>
-	<a href="https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F">https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F</a><br>
-	<a href="https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F">https://youtu.be/cDugSYo7qP8?si=v8Zf1DRNvb2w2d8F</a>
+<header class="top">
+	<a class="home" href="../">← unc.jp</a>
+	<div class="langs" role="group" aria-label="Language">
+		<button type="button" data-set-lang="en">EN</button>
+		<button type="button" data-set-lang="ja">日本語</button>
+	</div>
+</header>
+
+<div class="hero">
+	<h1>YM Music Player</h1>
+	<p class="tagline">
+		<span lang="en">Your page's YouTube and MP3 links, as a music player.</span>
+		<span lang="ja">ページの YouTube と MP3 のリンクを、そのままプレイヤーに。</span>
+	</p>
+	<p class="lead">
+		<span lang="en">Load one script. It finds the YouTube and MP3 links on the page, turns them into a playlist, and plays them in a small player fixed to the bottom-left corner. No libraries, no build step, no settings.</span>
+		<span lang="ja">スクリプトを 1 つ読み込むだけ。ページ内の YouTube と MP3 のリンクを拾ってプレイリストにし、画面左下に固定した小さなプレイヤーで再生します。ライブラリもビルドも設定も不要です。</span>
+	</p>
+</div>
+
+<section id="demo">
+	<h2><span lang="en">Try it</span><span lang="ja">試してみる</span></h2>
+	<p class="muted">
+		<span lang="en">These are plain links. Click one and the player opens in the bottom-left corner.</span>
+		<span lang="ja">下はふつうのリンクです。クリックすると、左下にプレイヤーが開きます。</span>
+	</p>
+	<ul class="tracks">
+		<li>
+			<span class="type">MP3</span>
+			<a href="demo/demo-arpeggio.mp3" data-title="Demo – Arpeggio">Demo – Arpeggio</a>
+			<span class="desc"><span lang="en">16 s · with data-title</span><span lang="ja">16 秒・data-title あり</span></span>
+		</li>
+		<li>
+			<span class="type">MP3</span>
+			<a href="demo/demo-pad.mp3" data-title="Demo – Pad">Demo – Pad</a>
+			<span class="desc"><span lang="en">18 s · with data-title</span><span lang="ja">18 秒・data-title あり</span></span>
+		</li>
+		<li>
+			<span class="type">YouTube</span>
+			<a href="https://youtu.be/cDugSYo7qP8" data-title="YouTube sample">YouTube sample</a>
+			<span class="desc"><span lang="en">a youtu.be link</span><span lang="ja">youtu.be のリンク</span></span>
+		</li>
+	</ul>
+	<p class="muted" style="font-size:14px">
+		<span lang="en">When one track ends, the next one in the list plays.</span>
+		<span lang="ja">1 曲が終わると、リストの次の曲が流れます。</span>
+	</p>
+</section>
+
+<section id="features">
+	<h2><span lang="en">Features</span><span lang="ja">特長</span></h2>
+	<ul class="features">
+		<li><b><span lang="en">Just links</span><span lang="ja">リンクを置くだけ</span></b>
+			<span lang="en">The playlist is built from the links already on the page.</span>
+			<span lang="ja">ページにあるリンクから、プレイリストを自動で作ります。</span></li>
+		<li><b>YouTube &amp; MP3</b>
+			<span lang="en">youtu.be and youtube.com/watch links, and any URL ending in .mp3 (query strings are fine).</span>
+			<span lang="ja">youtu.be と youtube.com/watch のリンク、.mp3 で終わる URL（クエリ付きも可）。</span></li>
+		<li><b><span lang="en">Light</span><span lang="ja">軽い</span></b>
+			<span lang="en">One file, no dependencies. The YouTube API is loaded only when the page has YouTube links.</span>
+			<span lang="ja">ファイル 1 つで依存なし。YouTube の API は、YouTube のリンクがあるページでだけ読み込みます。</span></li>
+		<li><b><span lang="en">Stays out of the way</span><span lang="ja">ページを汚さない</span></b>
+			<span lang="en">Everything lives inside one closure; colors are CSS custom properties you can override.</span>
+			<span lang="ja">中身は即時関数の中に閉じていて、色は CSS カスタムプロパティで変えられます。</span></li>
+	</ul>
+</section>
+
+<section id="setup">
+	<h2><span lang="en">Setup</span><span lang="ja">使い方</span></h2>
+	<p>
+		<span lang="en">Load <code>player.js</code>, then put YouTube or MP3 links anywhere in the page.</span>
+		<span lang="ja"><code>player.js</code> を読み込んで、ページのどこかに YouTube か MP3 のリンクを置くだけです。</span>
+	</p>
+<pre><code>&lt;script src="player.js"&gt;&lt;/script&gt;
+
+&lt;a href="https://youtu.be/cDugSYo7qP8"&gt;YouTube track&lt;/a&gt;
+&lt;a href="/audio/song.mp3"&gt;MP3 track&lt;/a&gt;</code></pre>
+
+	<h3><span lang="en">Link options</span><span lang="ja">リンクのオプション</span></h3>
+	<table>
+		<tr><th><span lang="en">Attribute</span><span lang="ja">属性</span></th><th><span lang="en">What it does</span><span lang="ja">内容</span></th></tr>
+		<tr><td><code>data-title</code></td><td>
+			<span lang="en">The title shown in the player and the track list. Without it, the link text is used.</span>
+			<span lang="ja">プレイヤーとトラックリストに出す曲名。無ければリンクの文字を使います。</span></td></tr>
+		<tr><td><code>data-img</code></td><td>
+			<span lang="en">An image shown at the bottom of the player, such as a jacket.</span>
+			<span lang="ja">プレイヤーの下に出す画像（ジャケットなど）。</span></td></tr>
+	</table>
+<pre><code>&lt;a href="/audio/song.mp3"
+   data-title="Song title"
+   data-img="/images/jacket.jpg"&gt;Song title&lt;/a&gt;</code></pre>
+</section>
+
+<section id="styling">
+	<h2><span lang="en">Styling</span><span lang="ja">色を変える</span></h2>
+	<p>
+		<span lang="en">Redefine the variables in your own CSS. Using <code>html:root</code> makes sure they win over the defaults that <code>player.js</code> adds. This page uses dark colors like these:</span>
+		<span lang="ja">ページの CSS で変数を定義し直します。<code>html:root</code> と書くと、<code>player.js</code> が入れる初期値より確実に優先されます。このページでは、こんな暗い色にしています。</span>
+	</p>
+<pre><code>html:root {
+  --yplayer-color-surface: rgba(30, 27, 24, .92);
+  --yplayer-color-text: #ece8e4;
+  --yplayer-color-link: #9b938b;
+  --yplayer-color-player-bg: #000;
+  --yplayer-color-error: #ff6b6b;
+  --yplayer-color-control-bg: rgba(255, 255, 255, .08);
+}</code></pre>
+</section>
+
+<section id="api">
+	<h2>API</h2>
+	<p>
+		<span lang="en">If links are added after the page loads (by Ajax, for example), call <code>reload()</code>. The track list is rebuilt and the current track keeps playing.</span>
+		<span lang="ja">ページを読み込んだあとにリンクが増えたとき（Ajax など）は <code>reload()</code> を呼びます。トラックリストを作り直し、再生中の曲はそのまま続きます。</span>
+	</p>
+<pre><code>if (window.yplayer) {
+  window.yplayer.reload();
+}</code></pre>
+	<p class="muted" style="font-size:14px">
+		<span lang="en">YouTube playback uses the YouTube IFrame API, so its look may change with YouTube and the browser.</span>
+		<span lang="ja">YouTube の再生には YouTube IFrame API を使うので、見た目は YouTube やブラウザの仕様で変わることがあります。</span>
+	</p>
+</section>
+
+<footer>
+	© Copyright 2026 webs All Rights Reserved.
+</footer>
+
+</div>
+
+<script>
+(function () {
+	// Language: saved choice, else the browser's, else English. Shares the key with unc.jp's top page.
+	var root = document.documentElement;
+	function setLang(lang) {
+		root.setAttribute('data-lang', lang);
+		root.setAttribute('lang', lang);
+		document.querySelectorAll('[data-set-lang]').forEach(function (b) {
+			b.setAttribute('aria-pressed', b.getAttribute('data-set-lang') === lang ? 'true' : 'false');
+		});
+		try { localStorage.setItem('unc-lang', lang); } catch (e) {}
+	}
+	var saved = null;
+	try { saved = localStorage.getItem('unc-lang'); } catch (e) {}
+	var nav = (navigator.language || '').toLowerCase();
+	setLang(saved || (nav.indexOf('ja') === 0 ? 'ja' : 'en'));
+	document.querySelectorAll('[data-set-lang]').forEach(function (b) {
+		b.addEventListener('click', function () { setLang(b.getAttribute('data-set-lang')); });
+	});
+})();
+</script>
 </body>
 </html>
